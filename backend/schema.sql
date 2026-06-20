@@ -39,12 +39,26 @@ CREATE TABLE purchase_orders (
   supplier_name TEXT NOT NULL,
   total_cents INTEGER NOT NULL CHECK (total_cents > 0),
   expected_delivery_date TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('created')),
+  status TEXT NOT NULL CHECK (status IN ('created', 'pending_receipt', 'received', 'pending_payment', 'paid')),
   created_at TEXT NOT NULL
 );
 
 CREATE INDEX idx_purchase_orders_request_id ON purchase_orders(request_id);
 CREATE INDEX idx_purchase_orders_created_at ON purchase_orders(created_at);
+
+CREATE TABLE operation_records (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+  from_status TEXT NOT NULL,
+  to_status TEXT NOT NULL,
+  operator TEXT NOT NULL,
+  role TEXT NOT NULL,
+  remark TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_operation_records_order_id ON operation_records(order_id);
+CREATE INDEX idx_operation_records_created_at ON operation_records(created_at);
 
 INSERT INTO purchase_requests (
   id, item_name, quantity, unit, budget_cents, required_date, requester, note, status, created_at, updated_at

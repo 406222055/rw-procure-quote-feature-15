@@ -19,6 +19,15 @@
           <button class="nav-item" data-target="compare-panel">比价下单</button>
         </nav>
         <section class="metrics" id="metrics"></section>
+        <section class="role-panel">
+          <p class="eyebrow">当前角色</p>
+          <select id="role-select" class="role-select">
+            <option value="purchaser">采购员</option>
+            <option value="warehouse">仓库管理员</option>
+            <option value="finance">财务</option>
+          </select>
+          <input type="text" id="operator-name" placeholder="操作人姓名" value="张三" />
+        </section>
       </aside>
 
       <section class="workspace">
@@ -69,8 +78,22 @@
 
         <section class="panel" id="compare-panel">
           <div class="panel-title">
-            <h3>比价与采购订单</h3>
-            <span>按总价推荐，仍可手动选择供应商</span>
+            <div>
+              <h3>比价与采购订单</h3>
+              <span>按总价推荐，仍可手动选择供应商</span>
+            </div>
+            <div class="filter-row">
+              <label class="filter-label">状态筛选
+                <select id="order-status-filter">
+                  <option value="">全部状态</option>
+                  <option value="created">已创建</option>
+                  <option value="pending_receipt">待收货</option>
+                  <option value="received">已收货</option>
+                  <option value="pending_payment">待付款</option>
+                  <option value="paid">已付款</option>
+                </select>
+              </label>
+            </div>
           </div>
           <div id="request-list" class="request-list"></div>
         </section>

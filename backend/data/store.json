@@ -80,8 +80,30 @@
       "supplierName": "Metro Industrial",
       "totalCents": 113000,
       "expectedDeliveryDate": "2026-06-26",
-      "status": "created",
+      "status": "received",
       "createdAt": "2026-06-20T06:20:01Z"
+    }
+  ],
+  "operationRecords": [
+    {
+      "id": "op-ef584ac85e74",
+      "orderId": "po-b8a047d1307a",
+      "fromStatus": "created",
+      "toStatus": "pending_receipt",
+      "operator": "??",
+      "role": "purchaser",
+      "remark": "????",
+      "createdAt": "2026-06-20T07:51:11Z"
+    },
+    {
+      "id": "op-4e383785bd27",
+      "orderId": "po-b8a047d1307a",
+      "fromStatus": "pending_receipt",
+      "toStatus": "received",
+      "operator": "Zhang San",
+      "role": "warehouse",
+      "remark": "test from powershell",
+      "createdAt": "2026-06-20T08:27:10Z"
     }
   ]
 }

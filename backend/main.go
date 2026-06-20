@@ -19,6 +19,66 @@ import (
 
 const listenAddr = "127.0.0.1:8331"
 
+const (
+	OrderStatusCreated        = "created"
+	OrderStatusPendingReceipt = "pending_receipt"
+	OrderStatusReceived       = "received"
+	OrderStatusPendingPayment = "pending_payment"
+	OrderStatusPaid           = "paid"
+)
+
+const (
+	RolePurchaser = "purchaser"
+	RoleWarehouse = "warehouse"
+	RoleFinance   = "finance"
+)
+
+var orderStatusLabels = map[string]string{
+	OrderStatusCreated:        "已创建",
+	OrderStatusPendingReceipt: "待收货",
+	OrderStatusReceived:       "已收货",
+	OrderStatusPendingPayment: "待付款",
+	OrderStatusPaid:           "已付款",
+}
+
+var roleLabels = map[string]string{
+	RolePurchaser: "采购员",
+	RoleWarehouse: "仓库管理员",
+	RoleFinance:   "财务",
+}
+
+var validTransitions = map[string][]string{
+	OrderStatusCreated:        {OrderStatusPendingReceipt},
+	OrderStatusPendingReceipt: {OrderStatusReceived},
+	OrderStatusReceived:       {OrderStatusPendingPayment},
+	OrderStatusPendingPayment: {OrderStatusPaid},
+	OrderStatusPaid:           {},
+}
+
+var roleAllowedTransitions = map[string]map[string]bool{
+	RolePurchaser: {
+		OrderStatusCreated + "→" + OrderStatusPendingReceipt: true,
+	},
+	RoleWarehouse: {
+		OrderStatusPendingReceipt + "→" + OrderStatusReceived: true,
+	},
+	RoleFinance: {
+		OrderStatusReceived + "→" + OrderStatusPendingPayment: true,
+		OrderStatusPendingPayment + "→" + OrderStatusPaid:     true,
+	},
+}
+
+type OperationRecord struct {
+	ID         string `json:"id"`
+	OrderID    string `json:"orderId"`
+	FromStatus string `json:"fromStatus"`
+	ToStatus   string `json:"toStatus"`
+	Operator   string `json:"operator"`
+	Role       string `json:"role"`
+	Remark     string `json:"remark"`
+	CreatedAt  string `json:"createdAt"`
+}
+
 type PurchaseRequest struct {
 	ID           string `json:"id"`
 	ItemName     string `json:"itemName"`
@@ -61,9 +121,10 @@ type PurchaseOrder struct {
 }
 
 type StoreData struct {
-	Requests []PurchaseRequest `json:"requests"`
-	Quotes   []SupplierQuote   `json:"quotes"`
-	Orders   []PurchaseOrder   `json:"orders"`
+	Requests         []PurchaseRequest `json:"requests"`
+	Quotes           []SupplierQuote   `json:"quotes"`
+	Orders           []PurchaseOrder   `json:"orders"`
+	OperationRecords []OperationRecord `json:"operationRecords"`
 }
 
 type App struct {
@@ -82,6 +143,7 @@ func main() {
 	mux.HandleFunc("/api/overview", app.handleOverview)
 	mux.HandleFunc("/api/requests", app.handleRequests)
 	mux.HandleFunc("/api/requests/", app.handleRequestActions)
+	mux.HandleFunc("/api/orders/", app.handleOrderActions)
 	mux.Handle("/", http.FileServer(http.Dir(filepath.Join("..", "frontend"))))
 
 	log.Printf("procurement quote service listening on http://%s", listenAddr)
@@ -277,7 +339,7 @@ func (a *App) createOrder(w http.ResponseWriter, r *http.Request, requestID stri
 		SupplierName:         quote.SupplierName,
 		TotalCents:           total,
 		ExpectedDeliveryDate: now.AddDate(0, 0, quote.LeadDays).Format("2006-01-02"),
-		Status:               "created",
+		Status:               OrderStatusCreated,
 		CreatedAt:            now.Format(time.RFC3339),
 	}
 	a.data.Orders = append(a.data.Orders, order)
@@ -298,11 +360,137 @@ func (a *App) createOrder(w http.ResponseWriter, r *http.Request, requestID stri
 	writeJSON(w, http.StatusCreated, result)
 }
 
+func (a *App) handleOrderActions(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/api/orders/")
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) != 2 {
+		writeError(w, http.StatusNotFound, "route not found")
+		return
+	}
+	orderID, action := parts[0], parts[1]
+	switch action {
+	case "status":
+		a.updateOrderStatus(w, r, orderID)
+	default:
+		writeError(w, http.StatusNotFound, "route not found")
+	}
+}
+
+func (a *App) updateOrderStatus(w http.ResponseWriter, r *http.Request, orderID string) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var input struct {
+		Status   string `json:"status"`
+		Role     string `json:"role"`
+		Operator string `json:"operator"`
+		Remark   string `json:"remark"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	if strings.TrimSpace(input.Status) == "" {
+		writeError(w, http.StatusBadRequest, "status is required")
+		return
+	}
+	if strings.TrimSpace(input.Role) == "" {
+		writeError(w, http.StatusBadRequest, "role is required")
+		return
+	}
+	if strings.TrimSpace(input.Operator) == "" {
+		writeError(w, http.StatusBadRequest, "operator is required")
+		return
+	}
+	if _, ok := orderStatusLabels[input.Status]; !ok {
+		writeError(w, http.StatusBadRequest, "invalid status: "+input.Status)
+		return
+	}
+	if _, ok := roleLabels[input.Role]; !ok {
+		writeError(w, http.StatusBadRequest, "invalid role: "+input.Role)
+		return
+	}
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	order := a.findOrderLocked(orderID)
+	if order == nil {
+		writeError(w, http.StatusNotFound, "order not found")
+		return
+	}
+
+	if order.Status == input.Status {
+		result := a.snapshotLocked()
+		writeJSON(w, http.StatusOK, result)
+		return
+	}
+
+	if !canTransitionStatus(order.Status, input.Status) {
+		writeError(w, http.StatusBadRequest,
+			"非法状态跳转："+orderStatusLabels[order.Status]+" → "+orderStatusLabels[input.Status])
+		return
+	}
+
+	transitionKey := order.Status + "→" + input.Status
+	if !isRoleAllowedTransition(input.Role, transitionKey) {
+		writeError(w, http.StatusForbidden,
+			roleLabels[input.Role]+"无权执行此状态变更："+orderStatusLabels[order.Status]+" → "+orderStatusLabels[input.Status])
+		return
+	}
+
+	now := time.Now().UTC()
+	record := OperationRecord{
+		ID:         "op-" + randomID(),
+		OrderID:    orderID,
+		FromStatus: order.Status,
+		ToStatus:   input.Status,
+		Operator:   input.Operator,
+		Role:       input.Role,
+		Remark:     input.Remark,
+		CreatedAt:  now.Format(time.RFC3339),
+	}
+
+	order.Status = input.Status
+	a.data.OperationRecords = append(a.data.OperationRecords, record)
+
+	err := a.saveLocked()
+	result := a.snapshotLocked()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to persist order status")
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func canTransitionStatus(from, to string) bool {
+	nextStates, ok := validTransitions[from]
+	if !ok {
+		return false
+	}
+	for _, s := range nextStates {
+		if s == to {
+			return true
+		}
+	}
+	return false
+}
+
+func isRoleAllowedTransition(role, transitionKey string) bool {
+	allowed, ok := roleAllowedTransitions[role]
+	if !ok {
+		return false
+	}
+	return allowed[transitionKey]
+}
+
 func (a *App) snapshotLocked() StoreData {
 	result := StoreData{
-		Requests: append([]PurchaseRequest(nil), a.data.Requests...),
-		Quotes:   append([]SupplierQuote(nil), a.data.Quotes...),
-		Orders:   append([]PurchaseOrder(nil), a.data.Orders...),
+		Requests:         append([]PurchaseRequest(nil), a.data.Requests...),
+		Quotes:           append([]SupplierQuote(nil), a.data.Quotes...),
+		Orders:           append([]PurchaseOrder(nil), a.data.Orders...),
+		OperationRecords: append([]OperationRecord(nil), a.data.OperationRecords...),
 	}
 	sort.Slice(result.Requests, func(i, j int) bool {
 		return result.Requests[i].CreatedAt > result.Requests[j].CreatedAt
@@ -352,6 +540,15 @@ func (a *App) findQuoteLocked(id string) *SupplierQuote {
 	for i := range a.data.Quotes {
 		if a.data.Quotes[i].ID == id {
 			return &a.data.Quotes[i]
+		}
+	}
+	return nil
+}
+
+func (a *App) findOrderLocked(id string) *PurchaseOrder {
+	for i := range a.data.Orders {
+		if a.data.Orders[i].ID == id {
+			return &a.data.Orders[i]
 		}
 	}
 	return nil
@@ -453,7 +650,8 @@ func seedData() StoreData {
 				CreatedAt:      now.Add(-80 * time.Minute).Format(time.RFC3339),
 			},
 		},
-		Orders: []PurchaseOrder{},
+		Orders:           []PurchaseOrder{},
+		OperationRecords: []OperationRecord{},
 	}
 }
 

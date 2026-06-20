@@ -274,6 +274,168 @@ textarea:focus {
   color: var(--accent);
 }
 
+.badge.receipt {
+  background: #fff2df;
+  color: var(--warn);
+}
+
+.badge.payment {
+  background: #e7eef6;
+  color: var(--blue);
+}
+
+.badge.paid {
+  background: #e6f3ef;
+  color: var(--accent);
+}
+
+.role-panel {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.role-select,
+#operator-name {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  background: #1e2a31;
+  color: #f5f7fa;
+  font-size: 13px;
+}
+
+#operator-name {
+  font-size: 13px;
+}
+
+.filter-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.filter-label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.filter-label select {
+  min-width: 120px;
+  padding: 6px 10px;
+}
+
+.order-section {
+  border-top: 1px solid var(--line);
+  padding: 14px;
+  background: #fbfcfe;
+}
+
+.order-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.order-head strong {
+  font-size: 14px;
+}
+
+.order-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.status-btn {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.status-btn:hover {
+  background: var(--accent-strong);
+}
+
+.status-btn.secondary {
+  background: var(--blue);
+}
+
+.status-btn.secondary:hover {
+  background: #244c7d;
+}
+
+.status-btn.warn {
+  background: var(--warn);
+}
+
+.status-btn.warn:hover {
+  background: #8a4a0e;
+}
+
+.records-toggle {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--blue);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.operation-records {
+  margin-top: 10px;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.operation-records h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.record-item {
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.record-item:last-child {
+  border-bottom: 0;
+}
+
+.record-item .record-status {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.record-item .record-operator {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.record-item .record-time {
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .quote-table {
   width: 100%;
   border-collapse: collapse;
